@@ -5,6 +5,7 @@ import { VIDEO_STICKER_CONFIG } from '../constants/config';
 
 const SQUARE_TOLERANCE = 0.1;
 
+
 export const processVideoToAnimatedStickers = async (
   videoPath: string
 ): Promise<{ square?: Buffer; original?: Buffer }> => {
@@ -19,9 +20,13 @@ export const processVideoToAnimatedStickers = async (
     tempDir,
     `sticker_original_${timestamp}.webp`
   );
+  const singleOutputPath = path.resolve(
+    tempDir,
+    `sticker_${timestamp}.webp`
+  );
 
   try {
-    console.log('🎬 Starting video processing for both formats...');
+    console.log('🎬 Starting video processing...');
 
     if (!fs.existsSync(tempDir)) {
       fs.mkdirSync(tempDir, { recursive: true });
@@ -32,56 +37,63 @@ export const processVideoToAnimatedStickers = async (
     const isSquare = Math.abs(aspectRatio - 1) <= SQUARE_TOLERANCE;
 
     if (isSquare) {
-      console.log('🔲 Video is already square, creating single sticker...');
-      const squareOutputPath = path.resolve(
-        tempDir,
-        `sticker_${timestamp}.webp`
+      console.log('🔲 Video is already square, creating one sticker...');
+
+      await processVideoWithFFmpeg(
+        videoPath,
+        singleOutputPath,
+        'square'
       );
 
-      await processVideoWithFFmpeg(videoPath, squareOutputPath, 'square');
-      const squareBuffer = fs.readFileSync(squareOutputPath);
+      const squareBuffer = fs.readFileSync(singleOutputPath);
 
-      if (fs.existsSync(squareOutputPath)) {
-        fs.unlinkSync(squareOutputPath);
-      }
+      console.log(`✅ Sticker created: ${squareBuffer.length} bytes`);
 
-      console.log(`✅ Single sticker created: ${squareBuffer.length} bytes`);
-
-      return {
-        square: squareBuffer,
-      };
+      return { square: squareBuffer };
     }
 
-    // Process square sticker (512x512)
     console.log('🔲 Processing square sticker...');
     await processVideoWithFFmpeg(videoPath, squareOutputPath, 'square');
 
-    // Process original format sticker
     console.log('📐 Processing original format sticker...');
-    await processVideoWithFFmpeg(videoPath, originalOutputPath, 'original');
+    await processVideoWithFFmpeg(
+      videoPath,
+      originalOutputPath,
+      'original'
+    );
 
     const squareBuffer = fs.readFileSync(squareOutputPath);
     const originalBuffer = fs.readFileSync(originalOutputPath);
 
-    // Clean temporary files
-    if (fs.existsSync(squareOutputPath)) {
-      fs.unlinkSync(squareOutputPath);
-    }
-    if (fs.existsSync(originalOutputPath)) {
-      fs.unlinkSync(originalOutputPath);
-    }
-
-    console.log(
-      `✅ Both stickers created: Square ${(squareBuffer.length / 1024).toFixed(2)} KB, Original ${(originalBuffer.length / 1024).toFixed(2)} KB`
-    );
+    console.log('✅ Both stickers created successfully');
 
     return {
       square: squareBuffer,
       original: originalBuffer,
     };
-  } catch (error: any) {
+  } catch (error) {
     console.error('❌ Error processing video:', error);
-    throw new Error(`Video processing failed: ${error?.message}`);
+
+    const message =
+      error instanceof Error ? error.message : String(error);
+
+    throw new Error(`Video processing failed: ${message}`);
+  } finally {
+    // Remove generated files even when conversion fails.
+    for (const filePath of [
+      squareOutputPath,
+      originalOutputPath,
+      singleOutputPath,
+    ]) {
+      try {
+        if (fs.existsSync(filePath)) {
+          fs.unlinkSync(filePath);
+          console.log(`🗑️ Temporary file removed: ${path.basename(filePath)}`);
+        }
+      } catch (cleanupError) {
+        console.error('❌ Could not remove temporary file:', cleanupError);
+      }
+    }
   }
 };
 
