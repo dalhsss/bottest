@@ -55,11 +55,18 @@ if (
     await sock.sendMessage(sender, {
       text: PROCESSING_VIDEO_MESSAGE,
     });
+console.log('⬇️ Downloading video...');
+const videoBuffer = await downloadMedia(msg);
 
-    console.log('⬇️ Downloading video...');
-    const videoBuffer = await downloadMedia(msg);
+if (videoBuffer.length > VIDEO_STICKER_CONFIG.maxFileSize) {
+  await sock.sendMessage(sender, {
+    text: 'Vídeo muito grande. O limite é 15 MB.',
+  });
+  return;
+}
 
-    const tempDir = path.resolve('./temp');
+const tempDir = path.resolve('./temp');
+
     const timestamp = Date.now();
     const videoPath = path.resolve(tempDir, `video_${timestamp}.mp4`);
 
