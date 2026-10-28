@@ -32,15 +32,26 @@ export const handleVideo = async (
       });
       return;
     }
+const duration = videoMessage.seconds ?? 0;
 
-    const duration = videoMessage.seconds ?? 0;
-    if (duration > VIDEO_STICKER_CONFIG.maxDuration) {
-      await sock.sendMessage(sender, {
-        text: ERROR_MAX_DURATION_VIDEO_MESSAGE,
-      });
-      return;
-    }
+if (duration > VIDEO_STICKER_CONFIG.maxDuration) {
+  await sock.sendMessage(sender, {
+    text: ERROR_MAX_DURATION_VIDEO_MESSAGE,
+  });
+  return;
+}
 
+const declaredSize = Number(videoMessage.fileLength ?? 0);
+
+if (
+  declaredSize > 0 &&
+  declaredSize > VIDEO_STICKER_CONFIG.maxFileSize
+) {
+  await sock.sendMessage(sender, {
+    text: 'Vídeo muito grande. O limite é 15 MB.',
+  });
+  return;
+}
     await sock.sendMessage(sender, {
       text: PROCESSING_VIDEO_MESSAGE,
     });
