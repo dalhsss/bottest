@@ -10,20 +10,31 @@ import {
   isSupportedForSticker,
   cleanTempFiles,
 } from '../services/media';
+import { IMAGE_STICKER_CONFIG } from '../constants/config';
 
 export const handleImage = async (
   sock: WASocket,
   sender: string,
   msg: WAMessage
 ): Promise<void> => {
-  const phoneNumber = sender.replace('@s.whatsapp.net', '');
-
-  console.log(`🖼️ Image received from ${phoneNumber}`);
+  const imageMessage = msg.message?.imageMessage;
 
   try {
-    if (!isSupportedForSticker(msg)) {
+    if (!imageMessage || !isSupportedForSticker(msg)) {
       await sock.sendMessage(sender, {
         text: UNSUPPORTED_MESSAGE,
+      });
+      return;
+    }
+
+    const declaredSize = Number(imageMessage.fileLength ?? 0);
+
+    if (
+      declaredSize > 0 &&
+      declaredSize > IMAGE_STICKER_CONFIG.maxFileSize
+    ) {
+      await sock.sendMessage(sender, {
+        text: 'Imagem muito grande. O limite é 10 MB.',
       });
       return;
     }
@@ -32,10 +43,16 @@ export const handleImage = async (
       text: PROCESSING_MESSAGE,
     });
 
-    console.log('🎨 Processing image...');
     const imageBuffer = await downloadMedia(msg);
 
-    console.log('🎨 Converting to sticker...');
+    // Validate the actual downloaded size as well.
+    if (imageBuffer.length > IMAGE_STICKER_CONFIG.maxFileSize) {
+      await sock.sendMessage(sender, {
+        text: 'Imagem muito grande. O limite é 10 MB.',
+      });
+      return;
+    }
+
     const stickerBuffer = await processImageToSticker(imageBuffer);
 
     if (stickerBuffer.square) {
@@ -50,14 +67,18 @@ export const handleImage = async (
       });
     }
 
-    console.log('✅ Sticker sent successfully!');
-
-    cleanTempFiles();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  } catch (error: any) {
+    console.log('✅ Image sticker processing completed');
+  } catch (error) {
     console.error('❌ Error processing image:', error);
-    await sock.sendMessage(sender, {
-      text: ERROR_MESSAGE,
-    });
+
+    try {
+      await sock.sendMessage(sender, {
+        text: ERROR_MESSAGE,
+      });
+    } catch (sendError) {
+      console.error('❌ Could not send image error message:', sendError);
+    }
+  } finally {
+    cleanTempFiles();
   }
 };
